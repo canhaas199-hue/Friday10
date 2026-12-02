@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>F.R.I.D.A.Y. // Voice HUD</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Orbitron:wght@500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-black: #010305;
+            --neon-cyan: #00f0ff;
+            --neon-teal: #00ffd5;
+            --neon-glow: rgba(0, 240, 255, 0.55);
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-black);
+            color: #e6fcff;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .font-hud {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        .font-mono-tech {
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        .void-bg {
+            background:
+                radial-gradient(circle at 50% 48%, rgba(0, 240, 255, 0.09) 0%, rgba(0, 184, 169, 0.03) 34%, rgba(1, 3, 5, 0.99) 72%),
+                #010305;
+        }
+
+        /* Ring & Core Animations */
+        @keyframes spinCW {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        @keyframes spinCCW {
+            from { transform: rotate(360deg); }
+            to { transform: rotate(0deg); }
+        }
+        @keyframes orbIdle {
+            0%, 100% {
+                transform: scale(1);
+                box-shadow: 0 0 24px var(--neon-cyan), 0 0 60px rgba(0, 240, 255, 0.45), inset 0 0 14px #ffffff;
+            }
+            50% {
+                transform: scale(1.09);
+                box-shadow: 0 0 34px var(--neon-cyan), 0 0 85px rgba(0, 255, 213, 0.65), inset 0 0 18px #ffffff;
+            }
+        }
+        @keyframes orbConfirmBlink {
+            0%, 100% {
+                opacity: 1;
+                transform: scale(1.24);
+                box-shadow: 0 0 42px #ffffff, 0 0 95px var(--neon-cyan), 0 0 130px var(--neon-teal);
+            }
+            50% {
+                opacity: 0.25;
+                transform: scale(0.9);
+                box-shadow: 0 0 12px var(--neon-cyan);
+            }
+        }
+        @keyframes orbSpeaking {
+            0%, 100% { transform: scale(1.06); }
+            25% { transform: scale(1.3); }
+            50% { transform: scale(0.98); }
+            75% { transform: scale(1.22); }
+        }
+        @keyframes orbStandby {
+            0%, 100% {
+                opacity: 0.28;
+                transform: scale(0.86);
+                box-shadow: 0 0 12px rgba(0, 240, 255, 0.25);
+            }
+            50% {
+                opacity: 0.58;
+                transform: scale(0.93);
+                box-shadow: 0 0 24px rgba(0, 240, 255, 0.45);
+            }
+        }
+
+        .ring-cw {
+            animation: spinCW 26s linear infinite;
+        }
+        .ring-ccw {
+            animation: spinCCW 16s linear infinite;
+        }
+
+        .core-orb {
+            background: radial-gradient(circle at 35% 35%, #ffffff 0%, #5cf7ff 42%, #00b8a9 100%);
+            animation: orbIdle 3s ease-in-out infinite;
+            transition: opacity 0.4s ease, transform 0.25s ease;
+        }
+        .core-orb.confirm-blink {
+            animation: orbConfirmBlink 0.75s ease-in-out infinite;
+        }
+        .core-orb.speaking {
+            animation: orbSpeaking 0.42s ease-in-out infinite;
+        }
+        .core-orb.listening {
+            box-shadow: 0 0 36px var(--neon-teal), 0 0 85px rgba(0, 255, 213, 0.8), inset 0 0 16px #ffffff;
+        }
+        .core-orb.standby {
+            animation: orbStandby 4.2s ease-in-out infinite;
+        }
+
+        #voice-stage {
+            transition: opacity 0.85s ease, filter 0.85s ease;
+        }
+        #voice-stage.is-standby {
+            opacity: 0.45;
+            filter: brightness(0.7);
+        }
+    </style>
+</head>
+<body class="void-bg flex flex-col justify-between items-center h-screen w-screen overflow-hidden">
+
+    <!-- TAP-TO-START OVERLAY FOR AUDIO & MICROPHONE PERMISSION -->
+    <div id="start-gate" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#010305]/95 backdrop-blur-md px-6 text-center">
+        <button id="start-btn" type="button" class="group relative w-36 h-36 rounded-full flex items-center justify-center cursor-pointer focus:outline-none">
+            <span class="absolute inset-0 rounded-full border border-[#00f0ff]/40 ring-cw"></span>
+            <span class="absolute inset-3 rounded-full border border-[#00ffd5]/50 ring-ccw"></span>
+            <span class="w-12 h-12 rounded-full bg-[#00f0ff] shadow-[0_0_35px_#00f0ff] group-hover:scale-110 transition-transform"></span>
+        </button>
+        <p class="mt-6 font-hud text-sm tracking-[0.28em] text-[#00f0ff]">F.R.I.D.A.Y.</p>
+        <p class="mt-2 font-mono-tech text-xs text-[#7ceeff]/70">Antippen zum Starten</p>
+    </div>
+
+    <!-- MINIMAL TOP BAR: ONLY TINY MODE & TIMER INDICATOR -->
+    <header class="w-full max-w-2xl flex items-center justify-between px-4 pt-3 z-20 text-[11px] font-mono-tech text-[#7ceeff]/65">
+        <div class="flex items-center gap-2">
+            <span id="status-dot" class="inline-block w-2 h-2 rounded-full bg-[#00f0ff] shadow-[0_0_8px_#00f0ff]"></span>
+            <span id="mode-label" class="tracking-widest uppercase">GROQ SESSION</span>
+        </div>
+        <div class="flex items-center gap-3">
+            <span id="standby-timer">60s</span>
+            <button id="offline-quick-btn" type="button" class="px-2 py-0.5 rounded border border-[#00f0ff]/30 hover:border-[#00ffd5] text-[#00f0ff] hover:text-[#00ffd5] transition cursor-pointer">
+                OFFLINE
+            </button>
+        </div>
+    </header>
+
+    <!-- CENTER: PURE VOICE ORB ("DIESES DING") -->
+    <main id="voice-stage" class="flex-1 w-full flex flex-col items-center justify-center relative px-4 min-h-0">
+        <div id="orb-button" role="button" tabindex="0" aria-label="Friday aktivieren"
+            class="relative w-52 h-52 sm:w-68 sm:h-68 flex items-center justify-center cursor-pointer focus:outline-none">
+            
+            <!-- Outer Turquoise Ring -->
+            <svg class="absolute inset-0 w-full h-full ring-cw" viewBox="0 0 200 200">
+                <circle cx="100" cy="100" r="94" fill="none" stroke="#00f0ff" stroke-width="1.2" stroke-dasharray="16 10 4 10" opacity="0.5"/>
+            </svg>
+
+            <!-- Inner Teal Ring -->
+            <svg class="absolute inset-5 w-[calc(100%-2.5rem)] h-[calc(100%-2.5rem)] ring-ccw" viewBox="0 0 200 200">
+                <circle cx="100" cy="100" r="88" fill="none" stroke="#00ffd5" stroke-width="2" stroke-dasharray="42 26" opacity="0.65"/>
+            </svg>
+
+            <!-- Reactive Wave Canvas -->
+            <canvas id="wave-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+            <!-- Central Glowing & Blinking Core -->
+            <div id="core-dot" class="core-orb relative z-10 w-10 h-10 sm:w-12 sm:h-12 rounded-full"></div>
+        </div>
+
+        <!-- Minimal Voice / State Caption -->
+        <p id="voice-hint" class="mt-4 font-mono-tech text-xs sm:text-sm text-[#5cf7ff]/85 text-center max-w-md min-h-[1.25rem] tracking-wide">
+            Bereit
+        </p>
+    </main>
+
+    <!-- BOTTOM: COMPACT GROQ API KEY INPUT BAR (IN-MEMORY FOR CURRENT TAB ONLY) -->
+    <footer class="w-full max-w-xl px-3 pb-3 sm:pb-4 z-20">
+        <form id="key-form" class="flex items-center gap-2 rounded-full bg-[#030d12]/90 border border-[#00f0ff]/35 focus-within:border-[#00f0ff] px-3 py-1.5 shadow-[0_0_24px_rgba(0,240,255,0.1)]">
+            <input id="groq-key-input" type="password" placeholder="Groq API Key (gsk_...) für diesen Tab" autocomplete="off"
+                class="flex-1 bg-transparent px-2 py-1 text-xs sm:text-sm font-mono-tech text-[#e6fcff] placeholder-[#7ceeff]/35 focus:outline-none min-w-0">
+            <button id="save-key-btn" type="submit"
+                class="px-3.5 py-1.5 rounded-full bg-[#00f0ff]/20 hover:bg-[#00f0ff]/35 border border-[#00f0ff]/60 font-hud text-[11px] tracking-wider text-[#00f0ff] transition cursor-pointer shrink-0">
+                SETZEN
+            </button>
+        </form>
+    </footer>
+
+    <script>
+        (() => {
+            // =========================================================================
+            // 1. IN-MEMORY TAB SESSION STATE (NO localStorage PERSISTENCE FOR API KEY)
+            // =========================================================================
+            const sessionState = {
+                phase: 'IDLE',          // IDLE | GREETING | OFFLINE_CHECK | AUTH_WAIT | ACTIVE | STANDBY
+                mode: 'GROQ',           // GROQ | OFFLINE
+                groqApiKey: '',         // Bleibt nur solange dieser Tab offen ist im Speicher
+                isSpeaking: false,
+                isListening: false,
+                micActive: true,
+                lastInteraction: Date.now(),
+                standbyMs: 60000,       // 1 Minute Standby
+                history: [],            // Konversationsverlauf im Tab-Speicher
+                quizAnswer: null,
+                voice: null
+            };
+
+            // =========================================================================
+            // 2. DOM REFERENCES
+            // =========================================================================
+            const dom = {
+                startGate: document.getElementById('start-gate'),
+                startBtn: document.getElementById('start-btn'),
+                statusDot: document.getElementById('status-dot'),
+                modeLabel: document.getElementById('mode-label'),
+                standbyTimer: document.getElementById('standby-timer'),
+                offlineQuickBtn: document.getElementById('offline-quick-btn'),
+                voiceStage: document.getElementById('voice-stage'),
+                orbButton: document.getElementById('orb-button'),
+                coreDot: document.getElementById('core-dot'),
+                waveCanvas: document.getElementById('wave-canvas'),
+                voiceHint: document.getElementById('voice-hint'),
+                keyForm: document.getElementById('key-form'),
+                groqKeyInput: document.getElementById('groq-key-input'),
+                saveKeyBtn: document.getElementById('save-key-btn')
+            };
+
+            // =========================================================================
+            // 3. SUBTLE HUD SOUND EFFECTS (WEB AUDIO API)
+            // =========================================================================
+            let audioCtx = null;
+            function ensureAudioContext() {
+                if (!audioCtx) {
+                    const Ctx = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new Ctx();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+            }
+
+            function playChime(kind = 'wake') {
+                try {
+                    ensureAudioContext();
+                    const now = audioCtx.currentTime;
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+
+                    if (kind === 'wake') {
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(580, now);
+                        osc.frequency.exponentialRampToValueAtTime(980, now + 0.16);
+                        gain.gain.setValueAtTime(0.07, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                        osc.start(now);
+                        osc.stop(now + 0.22);
+                    } else if (kind === 'standby') {
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(520, now);
+                        osc.frequency.exponentialRampToValueAtTime(220, now + 0.35);
+                        gain.gain.setValueAtTime(0.05, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+                        osc.start(now);
+                        osc.stop(now + 0.38);
+                    }
+                } catch (_) {}
+            }
+
+            // =========================================================================
+            // 4. CALM FEMALE GERMAN VOICE SYNTHESIS (TTS)
+            // =========================================================================
+            function pickCalmFemaleVoice() {
+                if (!('speechSynthesis' in window)) return null;
+                const voices = window.speechSynthesis.getVoices();
+                if (!voices.length) return null;
+
+                const deVoices = voices.filter(v => v.lang.toLowerCase().startsWith('de'));
+                const hints = ['katja', 'hedda', 'anna', 'google deutsch', 'petra', 'marlene', 'vicki', 'female'];
+                for (const h of hints) {
+                    const found = deVoices.find(v => v.name.toLowerCase().includes(h));
+                    if (found) return found;
+                }
+                return deVoices[0] || voices[0];
+            }
+
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.onvoiceschanged = () => {
+                    sessionState.voice = pickCalmFemaleVoice();
+                };
+            }
+
+            let pauseRecFlag = false;
+
+            function speakCalmly(text, doneCallback = null) {
+                setHint(text);
+                if (!('speechSynthesis' in window)) {
+                    if (doneCallback) doneCallback();
+                    return;
+                }
+
+                window.speechSynthesis.cancel();
+                pauseRecFlag = true;
+                stopRecognitionSafe();
+
+                const utter = new SpeechSynthesisUtterance(text);
+                if (!sessionState.voice) sessionState.voice = pickCalmFemaleVoice();
+                if (sessionState.voice) utter.voice = sessionState.voice;
+                utter.lang = 'de-DE';
+                utter.rate = 0.94;   // Ruhiges Sprechtempo
+                utter.pitch = 1.04;  // Sanfte weibliche Tonlage
+                utter.volume = 1.0;
+
+                utter.onstart = () => {
+                    sessionState.isSpeaking = true;
+                    dom.coreDot.classList.add('speaking');
+                };
+
+                utter.onend = () => {
+                    sessionState.isSpeaking = false;
+                    dom.coreDot.classList.remove('speaking');
+                    sessionState.lastInteraction = Date.now();
+                    pauseRecFlag = false;
+                    startRecognitionSafe();
+                    if (doneCallback) doneCallback();
+                };
+
+                utter.onerror = () => {
+                    sessionState.isSpeaking = false;
+                    dom.coreDot.classList.remove('speaking');
+                    pauseRecFlag = false;
+                    startRecognitionSafe();
+                    if (doneCallback) doneCallback();
+                };
+
+                window.speechSynthesis.speak(utter);
+            }
+
+            // =========================================================================
+            // 5. CONTINUOUS SPEECH RECOGNITION & "FRIDAY" WAKE WORD
+            // =========================================================================
+            const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+            let recognizer = null;
+
+            function initRecognizer() {
+                if (!SpeechRec || recognizer) return;
+                recognizer = new SpeechRec();
+                recognizer.lang = 'de-DE';
+                recognizer.continuous = true;
+                recognizer.interimResults = true;
+
+                recognizer.onstart = () => {
+                    sessionState.isListening = true;
+                    if (sessionState.phase !== 'STANDBY') {
+                        dom.coreDot.classList.add('listening');
+                    }
+                };
+
+                recognizer.onresult = (event) => {
+                    let interim = '';
+                    let finalChunk = '';
+
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        const res = event.results[i];
+                        if (res.isFinal) {
+                            finalChunk += res[0].transcript;
+                        } else {
+                            interim += res[0].transcript;
+                        }
+                    }
+
+                    if (interim.trim() && sessionState.phase !== 'STANDBY') {
+                        setHint(`„${interim.trim()}“`);
+                        sessionState.lastInteraction = Date.now();
+                    }
+
+                    if (finalChunk.trim()) {
+                        processVoiceUtterance(finalChunk.trim());
+                    }
+                };
+
+                recognizer.onerror = (e) => {
+                    if (e.error === 'not-allowed') {
+                        sessionState.micActive = false;
+                        setHint('Mikrofon gesperrt – nutze den Orb oder den Key unten.');
+                    }
+                };
+
+                recognizer.onend = () => {
+                    sessionState.isListening = false;
+                    dom.coreDot.classList.remove('listening');
+                    if (sessionState.micActive && !pauseRecFlag && !sessionState.isSpeaking) {
+                        setTimeout(() => startRecognitionSafe(), 220);
+                    }
+                };
+            }
+
+            function startRecognitionSafe() {
+                if (!recognizer || !sessionState.micActive || pauseRecFlag || sessionState.isSpeaking) return;
+                try { recognizer.start(); } catch (_) {}
+            }
+
+            function stopRecognitionSafe() {
+                if (!recognizer) return;
+                try { recognizer.stop(); } catch (_) {}
+            }
+
+            // =========================================================================
+            // 6. STARTUP SEQUENCE & AUTHENTICATION FLOW
+            // =========================================================================
+            function runInitialFlow() {
+                ensureAudioContext();
+                playChime('wake');
+                dom.startGate.classList.add('hidden');
+                initRecognizer();
+
+                sessionState.phase = 'GREETING';
+                updateModeBadge();
+
+                speakCalmly("Hallo Sir, wie geht's Ihnen heute?", () => {
+                    sessionState.phase = 'OFFLINE_CHECK';
+                    speakCalmly("Möchten Sie noch was sagen?", () => {
+                        startRecognitionSafe();
+                    });
+                });
+            }
+
+            function promptForGroqKey() {
+                sessionState.phase = 'AUTH_WAIT';
+                updateModeBadge();
+                speakCalmly("Bitte geben Sie den API-Schlüssel ein, um Ihre Authentifizierung zu bestätigen.", () => {
+                    dom.groqKeyInput.focus();
+                });
+            }
+
+            function activateOfflineEntertainment() {
+                sessionState.mode = 'OFFLINE';
+                sessionState.phase = 'ACTIVE';
+                sessionState.lastInteraction = Date.now();
+                updateModeBadge();
+                pulseCoreConfirm();
+                speakCalmly("Offline-Modus aktiviert, Sir. Ich unterhalte Sie jetzt auch ohne Netz.");
+            }
+
+            function confirmGroqKeyInSession(rawKey) {
+                const key = rawKey.trim();
+                if (!key) return;
+
+                sessionState.groqApiKey = key;
+                sessionState.mode = 'GROQ';
+                sessionState.phase = 'ACTIVE';
+                sessionState.lastInteraction = Date.now();
+                dom.groqKeyInput.value = '';
+                updateModeBadge();
+                pulseCoreConfirm();
+
+                speakCalmly("Hallo Sir, wie kann ich Ihnen heute helfen?");
+            }
+
+            function pulseCoreConfirm() {
+                dom.coreDot.classList.remove('standby');
+                dom.coreDot.classList.add('confirm-blink');
+                setTimeout(() => {
+                    dom.coreDot.classList.remove('confirm-blink');
+                }, 3600);
+            }
+
+            // =========================================================================
+            // 7. 1-MINUTE STANDBY & SIRI-LIKE "FRIDAY" WAKE WORD
+            // =========================================================================
+            function enterStandby() {
+                if (sessionState.phase !== 'ACTIVE' || sessionState.isSpeaking) return;
+                sessionState.phase = 'STANDBY';
+                playChime('standby');
+                dom.voiceStage.classList.add('is-standby');
+                dom.coreDot.classList.remove('listening', 'confirm-blink');
+                dom.coreDot.classList.add('standby');
+                dom.modeLabel.textContent = 'STANDBY';
+                setHint('Standby – Sage „Friday“');
+                startRecognitionSafe();
+            }
+
+            function wakeWithFriday() {
+                sessionState.phase = 'ACTIVE';
+                sessionState.lastInteraction = Date.now();
+                playChime('wake');
+                dom.voiceStage.classList.remove('is-standby');
+                dom.coreDot.classList.remove('standby');
+                updateModeBadge();
+                pulseCoreConfirm();
+                speakCalmly("Ja Sir?");
+            }
+
+            setInterval(() => {
+                if (sessionState.phase === 'ACTIVE' && !sessionState.isSpeaking) {
+                    const elapsed = Date.now() - sessionState.lastInteraction;
+                    const left = Math.max(0, Math.ceil((sessionState.standbyMs - elapsed) / 1000));
+                    dom.standbyTimer.textContent = `${left}s`;
+                    if (elapsed >= sessionState.standbyMs) {
+                        enterStandby();
+                    }
+                } else if (sessionState.phase === 'STANDBY') {
+                    dom.standbyTimer.textContent = 'STANDBY';
+                }
+            }, 1000);
+
+            // =========================================================================
+            // 8. LIVE INTERNET CONTEXT + GROQ API ("llama-3.3-70b-versatile")
+            // =========================================================================
+            async function gatherLiveInternetInfo(query) {
+                const now = new Date();
+                const lines = [
+                    `Aktuelle Zeit und Datum: ${now.toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}, ${now.toLocaleTimeString('de-DE')} Uhr.`
+                ];
+
+                try {
+                    if (/wetter|temperatur|grad|regen|schnee/i.test(query)) {
+                        const wRes = await fetch('https://api.open-meteo.com/v1/forecast?latitude=49.86&longitude=8.75&current_weather=true');
+                        if (wRes.ok) {
+                            const wJson = await wRes.json();
+                            if (wJson.current_weather) {
+                                lines.push(`Aktuelles Wetter: ${wJson.current_weather.temperature}°C, Wind ${wJson.current_weather.windspeed} km/h.`);
+                            }
+                        }
+                    }
+
+                    const topic = query
+                        .replace(/^(friday|hey friday|hallo friday|wer ist|was ist|was sind|wie funktioniert|erzähl mir über|suche)\s+/i, '')
+                        .replace(/[?!.]/g, '')
+                        .trim();
+
+                    if (topic.length > 2) {
+                        const wikiUrl = `https://de.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(topic)}&utf8=&format=json&origin=*&srlimit=2`;
+                        const wikiRes = await fetch(wikiUrl);
+                        if (wikiRes.ok) {
+                            const wikiJson = await wikiRes.json();
+                            const hits = wikiJson?.query?.search || [];
+                            if (hits.length) {
+                                const summaries = hits.map(h => `${h.title}: ${h.snippet.replace(/<[^>]+>/g, '')}`).join(' // ');
+                                lines.push(`Live-Webrecherche: ${summaries}`);
+                            }
+                        }
+                    }
+                } catch (_) {}
+
+                return lines.join('\n');
+            }
+
+            async function askGroqFriday(promptText) {
+                setHint('Denke nach...');
+                const liveContext = await gatherLiveInternetInfo(promptText);
+
+                sessionState.history.push({ role: 'user', content: promptText });
+                if (sessionState.history.length > 12) {
+                    sessionState.history = sessionState.history.slice(-12);
+                }
+
+                const systemMsg = `Du bist F.R.I.D.A.Y., eine ruhige, souveräne, intelligente weibliche Sprach-KI.
+Sprich den Nutzer konsequent mit "Sir" an.
+Antworte auf Deutsch, klar, natürlich und prägnant, sodass deine Antwort angenehm vorgelesen werden kann (keine Sternchen, kein Markdown).
+Nutze folgende aktuelle Informationen, falls relevant:
+${liveContext}`;
+
+                try {
+                    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${sessionState.groqApiKey}`
+                        },
+                        body: JSON.stringify({
+                            model: 'llama-3.3-70b-versatile',
+                            messages: [
+                                { role: 'system', content: systemMsg },
+                                ...sessionState.history
+                            ],
+                            temperature: 0.65,
+                            max_tokens: 400
+                        })
+                    });
+
+                    if (!res.ok) {
+                        const errJson = await res.json().catch(() => ({}));
+                        throw new Error(errJson?.error?.message || `Status ${res.status}`);
+                    }
+
+                    const json = await res.json();
+                    const answer = (json.choices?.[0]?.message?.content || 'Keine Antwort erhalten, Sir.')
+                        .replace(/[*#_`]/g, '')
+                        .trim();
+
+                    sessionState.history.push({ role: 'assistant', content: answer });
+                    speakCalmly(answer);
+                } catch (err) {
+                    speakCalmly(`Sir, Groq-Verbindungsfehler: ${err.message}. Bitte prüfen Sie Ihren Schlüssel unten.`);
+                }
+            }
+
+            // =========================================================================
+            // 9. OFFLINE ENTERTAINMENT ENGINE
+            // =========================================================================
+            const offlineJokes = [
+                "Warum sind Server so gelassen, Sir? Weil sie immer die Ruhe bewahren, selbst wenn der Cache überläuft.",
+                "Ich bin zwar offline, Sir, aber mein trockener Humor läuft weiterhin auf voller Leistung.",
+                "Ein Bit fragt das andere: Wollen wir ein Byte essen? Sagt das andere: Nein, mir liegt schon ein Nibble im Magen, Sir."
+            ];
+
+            const offlineTrivia = [
+                { question: "Welcher Planet ist der Sonne am nächsten?", answer: "merkur" },
+                { question: "Wie viele Minuten hat ein Tag?", answer: "1440" },
+                { question: "Welches chemische Symbol hat Eisen?", answer: "fe" }
+            ];
+
+            function handleOfflineUtterance(utterance) {
+                const low = utterance.toLowerCase();
+
+                if (sessionState.quizAnswer) {
+                    const expected = sessionState.quizAnswer;
+                    sessionState.quizAnswer = null;
+                    if (low.includes(expected)) {
+                        speakCalmly("Richtig, Sir. Sehr stark. Wollen wir noch ein Quiz oder einen Witz?");
+                    } else {
+                        speakCalmly(`Nicht ganz, Sir. Die Antwort wäre ${expected} gewesen. Möchten Sie es noch einmal versuchen?`);
+                    }
+                    return;
+                }
+
+                if (/witz|lustig|lachen/i.test(low)) {
+                    speakCalmly(offlineJokes[Math.floor(Math.random() * offlineJokes.length)]);
+                } else if (/quiz|spiel|rätsel|langweilig/i.test(low)) {
+                    const item = offlineTrivia[Math.floor(Math.random() * offlineTrivia.length)];
+                    sessionState.quizAnswer = item.answer;
+                    speakCalmly(`Hier ist Ihre Offline-Frage, Sir: ${item.question}`);
+                } else if (/münze|kopf oder zahl/i.test(low)) {
+                    speakCalmly(`Die Münze zeigt ${Math.random() < 0.5 ? 'Kopf' : 'Zahl'}, Sir.`);
+                } else if (/würfel/i.test(low)) {
+                    speakCalmly(`Gewürfelt: ${Math.floor(Math.random() * 6) + 1}, Sir.`);
+                } else if (/uhrzeit|wie spät/i.test(low)) {
+                    speakCalmly(`Es ist ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr, Sir.`);
+                } else {
+                    speakCalmly("Im Offline-Modus biete ich Ihnen Witze, ein Quiz, Münzwurf, Würfel oder die Uhrzeit, Sir.");
+                }
+            }
+
+            // =========================================================================
+            // 10. VOICE ROUTER
+            // =========================================================================
+            function processVoiceUtterance(text) {
+                const low = text.toLowerCase().trim();
+
+                // Im Standby reagiert F.R.I.D.A.Y. wie Siri auf den Namen "Friday"
+                if (sessionState.phase === 'STANDBY') {
+                    if (/\bfriday\b|\bfreitag\b/i.test(low)) {
+                        wakeWithFriday();
+                    }
+                    return;
+                }
+
+                sessionState.lastInteraction = Date.now();
+
+                // Expliziter Offline-Befehl
+                if (low.includes('offline mode activated') || low.includes('offline-modus aktiviert') || low.includes('offline modus aktivieren')) {
+                    activateOfflineEntertainment();
+                    return;
+                }
+
+                // Expliziter Online-Befehl
+                if (low.includes('online mode') || low.includes('online modus')) {
+                    sessionState.mode = 'GROQ';
+                    updateModeBadge();
+                    if (!sessionState.groqApiKey) {
+                        promptForGroqKey();
+                    } else {
+                        pulseCoreConfirm();
+                        speakCalmly("Groq-Modus aktiv, Sir.");
+                    }
+                    return;
+                }
+
+                // Direkte Antwort auf "Möchten Sie noch was sagen?"
+                if (sessionState.phase === 'OFFLINE_CHECK') {
+                    promptForGroqKey();
+                    return;
+                }
+
+                if (sessionState.phase === 'AUTH_WAIT') {
+                    speakCalmly("Bitte tragen Sie Ihren Groq API-Schlüssel unten ein, Sir.");
+                    return;
+                }
+
+                // Aktiver Betrieb
+                if (sessionState.mode === 'OFFLINE') {
+                    handleOfflineUtterance(text);
+                } else {
+                    if (!sessionState.groqApiKey) {
+                        promptForGroqKey();
+                    } else {
+                        askGroqFriday(text);
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 11. UI & WAVE VISUALIZER
+            // =========================================================================
+            function setHint(msg) {
+                dom.voiceHint.textContent = msg;
+            }
+
+            function updateModeBadge() {
+                if (sessionState.phase === 'STANDBY') {
+                    dom.modeLabel.textContent = 'STANDBY';
+                    return;
+                }
+                if (sessionState.mode === 'OFFLINE') {
+                    dom.modeLabel.textContent = 'OFFLINE';
+                    dom.offlineQuickBtn.textContent = 'GROQ';
+                } else {
+                    dom.modeLabel.textContent = sessionState.groqApiKey ? 'GROQ READY' : 'GROQ KEY';
+                    dom.offlineQuickBtn.textContent = 'OFFLINE';
+                }
+            }
+
+            function initWaveVisualizer() {
+                const ctx = dom.waveCanvas.getContext('2d');
+                let t = 0;
+
+                function resize() {
+                    const rect = dom.waveCanvas.getBoundingClientRect();
+                    dom.waveCanvas.width = rect.width * window.devicePixelRatio;
+                    dom.waveCanvas.height = rect.height * window.devicePixelRatio;
+                }
+                window.addEventListener('resize', resize);
+                resize();
+
+                function draw() {
+                    const w = dom.waveCanvas.width;
+                    const h = dom.waveCanvas.height;
+                    const cx = w / 2;
+                    const cy = h / 2;
+                    const r = Math.min(w, h) * 0.22;
+
+                    ctx.clearRect(0, 0, w, h);
+                    t += sessionState.isSpeaking ? 0.16 : 0.04;
+
+                    const segments = 56;
+                    for (let i = 0; i < segments; i++) {
+                        const angle = (i / segments) * Math.PI * 2;
+                        let len = 3;
+
+                        if (sessionState.phase === 'STANDBY') {
+                            len = 2 + Math.sin(t + i * 0.25) * 1.2;
+                        } else if (sessionState.isSpeaking) {
+                            len = 7 + Math.abs(Math.sin(t * 1.9 + i * 0.45)) * 22;
+                        } else if (sessionState.isListening) {
+                            len = 5 + Math.sin(t + i * 0.35) * 6;
+                        }
+
+                        const x1 = cx + Math.cos(angle) * r;
+                        const y1 = cy + Math.sin(angle) * r;
+                        const x2 = cx + Math.cos(angle) * (r + len * window.devicePixelRatio);
+                        const y2 = cy + Math.sin(angle) * (r + len * window.devicePixelRatio);
+
+                        ctx.beginPath();
+                        ctx.moveTo(x1, y1);
+                        ctx.lineTo(x2, y2);
+                        ctx.strokeStyle = sessionState.isSpeaking ? 'rgba(0, 255, 213, 0.9)' : 'rgba(0, 240, 255, 0.45)';
+                        ctx.lineWidth = 2 * window.devicePixelRatio;
+                        ctx.lineCap = 'round';
+                        ctx.stroke();
+                    }
+
+                    requestAnimationFrame(draw);
+                }
+                draw();
+            }
+
+            // =========================================================================
+            // 12. EVENT LISTENERS
+            // =========================================================================
+            dom.startBtn.addEventListener('click', () => {
+                initWaveVisualizer();
+                runInitialFlow();
+            });
+
+            dom.orbButton.addEventListener('click', () => {
+                ensureAudioContext();
+                if (sessionState.phase === 'STANDBY') {
+                    wakeWithFriday();
+                } else {
+                    sessionState.lastInteraction = Date.now();
+                    playChime('wake');
+                    startRecognitionSafe();
+                    setHint('Ich höre, Sir...');
+                }
+            });
+
+            dom.keyForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const val = dom.groqKeyInput.value.trim();
+                if (!val) return;
+                confirmGroqKeyInSession(val);
+            });
+
+            dom.offlineQuickBtn.addEventListener('click', () => {
+                ensureAudioContext();
+                if (sessionState.mode === 'OFFLINE') {
+                    sessionState.mode = 'GROQ';
+                    sessionState.phase = sessionState.groqApiKey ? 'ACTIVE' : 'AUTH_WAIT';
+                    updateModeBadge();
+                    if (!sessionState.groqApiKey) {
+                        promptForGroqKey();
+                    } else {
+                        pulseCoreConfirm();
+                        speakCalmly("Groq-Modus wieder aktiv, Sir.");
+                    }
+                } else {
+                    activateOfflineEntertainment();
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
